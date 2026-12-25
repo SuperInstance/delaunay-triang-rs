@@ -11,6 +11,7 @@
 
 pub mod bowyer_watson;
 pub mod edge_flip;
+mod predicates;
 pub mod quad_edge;
 pub mod triangle;
 pub mod voronoi;

@@ -55,11 +55,12 @@ pub struct QuadEdge {
 }
 
 impl QuadEdge {
-    /// Create a new quad-edge with self-referential next pointers.
+    /// Create a new, unconnected quad-edge: each end is alone in its ring, and
+    /// the two dual edges point at each other (one face on both sides).
     fn new(id: usize) -> Self {
         let e0 = EdgeRef::new(id, 0);
         Self {
-            next: [e0, e0.rot(), e0.sym(), e0.sym().rot()],
+            next: [e0, e0.rot_inv(), e0.sym(), e0.rot()],
             origin: [None, None, None, None],
         }
     }
@@ -139,6 +140,11 @@ impl QuadEdgeSubdivision {
         self.onext(e.rot_inv()).rot()
     }
 
+    /// Get the next edge clockwise around origin.
+    pub fn oprev(&self, e: EdgeRef) -> EdgeRef {
+        self.onext(e.rot()).rot()
+    }
+
     /// Splice two edges (topological operation).
     pub fn splice(&mut self, a: EdgeRef, b: EdgeRef) {
         let alpha = self.onext(a).rot();
@@ -155,11 +161,12 @@ impl QuadEdgeSubdivision {
         self.edges[beta.id].set_next(beta, t3);
     }
 
-    /// Delete an edge from the subdivision.
+    /// Disconnect an edge from the subdivision. Its slot stays, so
+    /// `edge_count` does not change and other edge IDs stay valid.
     pub fn delete_edge(&mut self, e: EdgeRef) {
-        self.splice(e, self.onext(e));
+        self.splice(e, self.oprev(e));
         let esym = e.sym();
-        self.splice(esym, self.onext(esym));
+        self.splice(esym, self.oprev(esym));
     }
 
     /// Number of edges.

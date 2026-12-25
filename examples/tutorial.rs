@@ -452,7 +452,7 @@ fn lesson_6_end_to_end() {
     let mut min_quality = f64::MAX;
     for t in &tris {
         let a = t.area(&pts);
-        let (center, r_sq) = t.circumcircle(&pts);
+        let (_, r_sq) = t.circumcircle(&pts);
         // Quality metric: 4√3 · area / perimeter² (1.0 = equilateral)
         let quality = if r_sq > 1e-12 {
             4.0 * a / (r_sq * 3.0 * 1.7320508)

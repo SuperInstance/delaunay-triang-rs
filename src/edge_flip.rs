@@ -8,7 +8,8 @@ use crate::triangle::{Point, Triangle};
 /// Convert an arbitrary triangulation to a Delaunay triangulation using edge flips.
 ///
 /// Takes a set of points and an initial triangulation (as triangles with vertex indices),
-/// and returns a Delaunay triangulation obtained by flipping illegal edges.
+/// and flips illegal edges in place until it is Delaunay. The input triangles
+/// must not overlap or have zero area. Flipped triangles are counter-clockwise.
 pub fn edge_flip_delaunay(points: &[Point], triangles: &mut [Triangle]) {
     let mut flipped = true;
     let max_iterations = triangles.len() * triangles.len() * 10;
@@ -35,12 +36,20 @@ pub fn edge_flip_delaunay(points: &[Point], triangles: &mut [Triangle]) {
                 // Check if edge a-b should be flipped to c-d
                 if should_flip(points, a, b, c, d) {
                     // Flip: replace triangles i and j
-                    triangles[i] = Triangle::new(c, d, a);
-                    triangles[j] = Triangle::new(c, d, b);
+                    triangles[i] = counter_clockwise(points, c, d, a);
+                    triangles[j] = counter_clockwise(points, c, d, b);
                     flipped = true;
                 }
             }
         }
+    }
+}
+
+fn counter_clockwise(points: &[Point], a: usize, b: usize, c: usize) -> Triangle {
+    if Triangle::new(a, b, c).signed_area(points) < 0.0 {
+        Triangle::new(b, a, c)
+    } else {
+        Triangle::new(a, b, c)
     }
 }
 
