@@ -32,10 +32,13 @@ pub struct VoronoiDiagram {
 impl VoronoiDiagram {
     /// Build a Voronoi diagram from a Delaunay triangulation.
     pub fn from_delaunay(sites: &[Point], triangles: &[Triangle]) -> Self {
-        let circumcenters: Vec<Point> = triangles.iter().map(|t| {
-            let (c, _) = t.circumcircle(sites);
-            c
-        }).collect();
+        let circumcenters: Vec<Point> = triangles
+            .iter()
+            .map(|t| {
+                let (c, _) = t.circumcircle(sites);
+                c
+            })
+            .collect();
 
         let mut edges = Vec::new();
 
@@ -67,7 +70,8 @@ impl VoronoiDiagram {
 
     /// Find edges neighboring a given site.
     pub fn edges_for_site(&self, site_idx: usize) -> Vec<&VoronoiEdge> {
-        self.edges.iter()
+        self.edges
+            .iter()
             .filter(|e| e.site_left == site_idx || e.site_right == site_idx)
             .collect()
     }

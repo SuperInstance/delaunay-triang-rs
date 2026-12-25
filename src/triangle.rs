@@ -46,7 +46,11 @@ impl Point {
 
         // For CCW triangles, positive determinant means inside
         let orient = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-        if orient > 0.0 { det > 0.0 } else { det < 0.0 }
+        if orient > 0.0 {
+            det > 0.0
+        } else {
+            det < 0.0
+        }
     }
 }
 

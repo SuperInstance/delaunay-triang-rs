@@ -23,17 +23,26 @@ impl EdgeRef {
 
     /// The symmetric (opposite) edge.
     pub fn sym(self) -> Self {
-        Self { id: self.id, rot: (self.rot + 2) % 4 }
+        Self {
+            id: self.id,
+            rot: (self.rot + 2) % 4,
+        }
     }
 
     /// Rotate 90 degrees CCW.
     pub fn rot(self) -> Self {
-        Self { id: self.id, rot: (self.rot + 1) % 4 }
+        Self {
+            id: self.id,
+            rot: (self.rot + 1) % 4,
+        }
     }
 
     /// Rotate 90 degrees CW (inverse of rot).
     pub fn rot_inv(self) -> Self {
-        Self { id: self.id, rot: (self.rot + 3) % 4 }
+        Self {
+            id: self.id,
+            rot: (self.rot + 3) % 4,
+        }
     }
 }
 
@@ -223,9 +232,9 @@ mod tests {
     #[test]
     fn test_multiple_edges() {
         let mut qes = QuadEdgeSubdivision::new();
-        let pts: Vec<usize> = (0..5).map(|i| {
-            qes.add_point(Point::new(i as f64, 0.0))
-        }).collect();
+        let pts: Vec<usize> = (0..5)
+            .map(|i| qes.add_point(Point::new(i as f64, 0.0)))
+            .collect();
 
         for i in 0..4 {
             qes.make_edge(pts[i], pts[i + 1]);

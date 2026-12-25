@@ -56,11 +56,14 @@ pub fn triangulate(points: &[Point]) -> Vec<Triangle> {
             for edge in edges {
                 let mut shared = false;
                 'inner: for &tj in &bad_triangles {
-                    if tj == ti { continue; }
+                    if tj == ti {
+                        continue;
+                    }
                     let ot = triangles[tj];
                     let oedges = [(ot.a, ot.b), (ot.b, ot.c), (ot.c, ot.a)];
                     for oe in &oedges {
-                        if (edge.0 == oe.0 && edge.1 == oe.1) || (edge.0 == oe.1 && edge.1 == oe.0) {
+                        if (edge.0 == oe.0 && edge.1 == oe.1) || (edge.0 == oe.1 && edge.1 == oe.0)
+                        {
                             shared = true;
                             break 'inner;
                         }
@@ -86,9 +89,7 @@ pub fn triangulate(points: &[Point]) -> Vec<Triangle> {
     }
 
     // Remove triangles that share vertices with the super-triangle
-    triangles.retain(|t| {
-        t.a < n && t.b < n && t.c < n
-    });
+    triangles.retain(|t| t.a < n && t.b < n && t.c < n);
 
     triangles
 }
@@ -189,9 +190,16 @@ mod tests {
         for t in &tris {
             let (center, r_sq) = t.circumcircle(&pts);
             for (i, p) in pts.iter().enumerate() {
-                if t.contains_vertex(i) { continue; }
+                if t.contains_vertex(i) {
+                    continue;
+                }
                 let d = center.dist_sq(p);
-                assert!(d >= r_sq - 1e-6, "Point {} inside circumcircle of triangle {:?}", i, t);
+                assert!(
+                    d >= r_sq - 1e-6,
+                    "Point {} inside circumcircle of triangle {:?}",
+                    i,
+                    t
+                );
             }
         }
     }
