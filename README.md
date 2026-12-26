@@ -154,3 +154,18 @@ Re-exports: `Point` and `Triangle` from the crate root.
 ## Status
 
 Published to [crates.io](https://crates.io/crates/delaunay-triang-rs). Covers the fundamental Delaunay/Voronoi algorithms with clean module separation. Suitable for educational use, small-scale mesh generation, and geometry prototyping. For production computational geometry, consider `spade` (Rust) or `CGAL` (C++) for optimized algorithms and more features.
+
+## Install
+
+```bash
+cargo add delaunay-triang-rs@0.2.1
+```
+
+**Latest release:** [0.2.1](https://docs.rs/delaunay-triang-rs/0.2.1) · [source](https://github.com/SuperInstance/delaunay-triang-rs) · [changelog](https://github.com/SuperInstance/delaunay-triang-rs/blob/main/CHANGELOG.md)
+
+## Version history
+
+| Version | Released | What changed |
+|---|---|---|
+| 0.2.1 | 2026-12-25 | Licence: MIT, everywhere and only MIT. Visitor-facing README. |
+| 0.1.0 | 2026-06-08 | See the changelog. |
