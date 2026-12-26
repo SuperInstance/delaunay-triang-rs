@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::predicates::{in_circle, orient};
+
 /// A 2D point with `f64` coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Point {
@@ -29,24 +31,13 @@ impl Point {
         self.dist_sq(other).sqrt()
     }
 
-    /// Squared distance from this point to the circumcircle of three points.
-    /// Returns the squared circumradius if the point is on the circle.
-    /// Positive = outside, negative = inside.
+    /// Whether this point is strictly inside the circle through three points,
+    /// in either order. Exact. Points on the circle are not inside, and three
+    /// points on a line have no circle.
     pub fn in_circumcircle(&self, a: &Point, b: &Point, c: &Point) -> bool {
-        let ax = a.x - self.x;
-        let ay = a.y - self.y;
-        let bx = b.x - self.x;
-        let by = b.y - self.y;
-        let cx = c.x - self.x;
-        let cy = c.y - self.y;
-
-        let det = ax * (by * (cx * cx + cy * cy) - cy * (bx * bx + by * by))
-            - ay * (bx * (cx * cx + cy * cy) - cx * (bx * bx + by * by))
-            + (ax * ax + ay * ay) * (bx * cy - by * cx);
-
-        // For CCW triangles, positive determinant means inside
-        let orient = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-        if orient > 0.0 { det > 0.0 } else { det < 0.0 }
+        let turn = orient(a, b, c);
+        let inside = in_circle(a, b, c, self);
+        (turn > 0.0 && inside > 0.0) || (turn < 0.0 && inside < 0.0)
     }
 }
 
@@ -92,31 +83,30 @@ impl Triangle {
     }
 
     /// Compute circumcircle center and squared radius for the triangle.
+    ///
+    /// Three points on a line give the origin and `f64::MAX`. The result is
+    /// rounded; use [`Point::in_circumcircle`] for an exact test.
     pub fn circumcircle(&self, points: &[Point]) -> (Point, f64) {
         let pa = &points[self.a];
         let pb = &points[self.b];
         let pc = &points[self.c];
 
-        let d = 2.0 * (pa.x * (pb.y - pc.y) + pb.x * (pc.y - pa.y) + pc.x * (pa.y - pb.y));
+        // Work relative to one corner, so that points far from the origin
+        // keep their precision.
+        let (bx, by) = (pb.x - pa.x, pb.y - pa.y);
+        let (cx, cy) = (pc.x - pa.x, pc.y - pa.y);
+        let d = 2.0 * (bx * cy - by * cx);
 
-        if d.abs() < 1e-12 {
+        if orient(pa, pb, pc) == 0.0 || d == 0.0 {
             // Degenerate triangle
             return (Point::new(0.0, 0.0), f64::MAX);
         }
 
-        let ux = ((pa.x * pa.x + pa.y * pa.y) * (pb.y - pc.y)
-            + (pb.x * pb.x + pb.y * pb.y) * (pc.y - pa.y)
-            + (pc.x * pc.x + pc.y * pc.y) * (pa.y - pb.y))
-            / d;
+        let (b_sq, c_sq) = (bx * bx + by * by, cx * cx + cy * cy);
+        let ux = (cy * b_sq - by * c_sq) / d;
+        let uy = (bx * c_sq - cx * b_sq) / d;
 
-        let uy = ((pa.x * pa.x + pa.y * pa.y) * (pc.x - pb.x)
-            + (pb.x * pb.x + pb.y * pb.y) * (pa.x - pc.x)
-            + (pc.x * pc.x + pc.y * pc.y) * (pb.x - pa.x))
-            / d;
-
-        let center = Point::new(ux, uy);
-        let r_sq = center.dist_sq(pa);
-        (center, r_sq)
+        (Point::new(pa.x + ux, pa.y + uy), ux * ux + uy * uy)
     }
 
     /// Compute signed area (positive if CCW).

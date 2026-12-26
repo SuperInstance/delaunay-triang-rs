@@ -12,9 +12,9 @@ pub struct VoronoiEdge {
     pub from: Point,
     /// End point (circumcenter of adjacent Delaunay triangle).
     pub to: Point,
-    /// Index of the site this edge borders (left side).
+    /// The site on the left, going from `from` to `to`.
     pub site_left: usize,
-    /// Index of the site this edge borders (right side).
+    /// The site on the right.
     pub site_right: usize,
 }
 
@@ -31,11 +31,18 @@ pub struct VoronoiDiagram {
 
 impl VoronoiDiagram {
     /// Build a Voronoi diagram from a Delaunay triangulation.
+    ///
+    /// Only the edges between two circumcenters are built. The rays that leave
+    /// the convex hull are not. Where four or more sites share a circle, some
+    /// edges have length zero.
     pub fn from_delaunay(sites: &[Point], triangles: &[Triangle]) -> Self {
-        let circumcenters: Vec<Point> = triangles.iter().map(|t| {
-            let (c, _) = t.circumcircle(sites);
-            c
-        }).collect();
+        let circumcenters: Vec<Point> = triangles
+            .iter()
+            .map(|t| {
+                let (c, _) = t.circumcircle(sites);
+                c
+            })
+            .collect();
 
         let mut edges = Vec::new();
 
@@ -45,11 +52,12 @@ impl VoronoiDiagram {
                 if triangles[i].shares_edge(&triangles[j]) {
                     let (shared_a, shared_b) = shared_edge(&triangles[i], &triangles[j]);
                     if let (Some(sa), Some(sb)) = (shared_a, shared_b) {
+                        let (site_left, site_right) = sides(sites, &triangles[i], sa, sb);
                         edges.push(VoronoiEdge {
                             from: circumcenters[i],
                             to: circumcenters[j],
-                            site_left: sa,
-                            site_right: sb,
+                            site_left,
+                            site_right,
                         });
                     }
                 }
@@ -67,9 +75,23 @@ impl VoronoiDiagram {
 
     /// Find edges neighboring a given site.
     pub fn edges_for_site(&self, site_idx: usize) -> Vec<&VoronoiEdge> {
-        self.edges.iter()
+        self.edges
+            .iter()
             .filter(|e| e.site_left == site_idx || e.site_right == site_idx)
             .collect()
+    }
+}
+
+/// Order the ends of the shared edge as (left, right) of the Voronoi edge that
+/// leaves triangle `t` across it.
+fn sides(sites: &[Point], t: &Triangle, a: usize, b: usize) -> (usize, usize) {
+    let [x, y, z] = t.vertices();
+    // Whether a -> b runs counter-clockwise round the triangle.
+    let forward = [(x, y), (y, z), (z, x)].contains(&(a, b));
+    if forward == (t.signed_area(sites) > 0.0) {
+        (b, a)
+    } else {
+        (a, b)
     }
 }
 

@@ -2,110 +2,96 @@
 //!
 //! Incrementally inserts points into a triangulation, maintaining the
 //! Delaunay property by removing and re-triangulating affected triangles.
+//!
+//! Outside the hull there is no "super-triangle" with real coordinates. Each
+//! hull edge has a ghost triangle whose third corner is at infinity.
 
+use std::collections::HashSet;
+
+use crate::predicates::{in_circle, orient};
 use crate::triangle::{Point, Triangle};
+
+/// The corner at infinity.
+const GHOST: usize = usize::MAX;
 
 /// Compute the Delaunay triangulation of a set of points using the Bowyer-Watson algorithm.
 ///
-/// Returns a list of triangles as vertex index triples.
-/// Uses a super-triangle approach for initialization.
+/// Returns counter-clockwise triangles as vertex index triples. They cover the
+/// convex hull. Repeated points are used once, and points with a NaN or
+/// infinite coordinate not at all. Fewer than three points, or points all on
+/// one line, give no triangles.
 pub fn triangulate(points: &[Point]) -> Vec<Triangle> {
-    if points.len() < 3 {
+    let finite: Vec<usize> = (0..points.len())
+        .filter(|&i| points[i].x.is_finite() && points[i].y.is_finite())
+        .collect();
+
+    // Start from the first three points that are not on one line.
+    let Some(&a) = finite.first() else {
         return Vec::new();
-    }
+    };
+    let Some(&b) = finite.iter().find(|&&i| points[i] != points[a]) else {
+        return Vec::new();
+    };
+    let side = |i: usize| orient(&points[a], &points[b], &points[i]);
+    let Some(&c) = finite.iter().find(|&&i| side(i) != 0.0) else {
+        return Vec::new();
+    };
+    let (b, c) = if side(c) > 0.0 { (b, c) } else { (c, b) };
 
-    // Create super-triangle that encompasses all points
-    let (min_x, max_x, min_y, max_y) = bounding_box(points);
-    let dx = max_x - min_x;
-    let dy = max_y - min_y;
-    let d = dx.max(dy).max(1.0);
-    let cx = (min_x + max_x) / 2.0;
-    let cy = (min_y + max_y) / 2.0;
+    let mut triangles = vec![[a, b, c], [b, a, GHOST], [c, b, GHOST], [a, c, GHOST]];
 
-    // Super-triangle vertices (at indices n, n+1, n+2)
-    let st_a = Point::new(cx - 20.0 * d, cy - d);
-    let st_b = Point::new(cx, cy + 20.0 * d);
-    let st_c = Point::new(cx + 20.0 * d, cy - d);
+    for &i in &finite {
+        let p = &points[i];
+        let (bad, kept): (Vec<_>, Vec<_>) = triangles
+            .into_iter()
+            .partition(|t| is_broken_by(points, t, p));
+        triangles = kept;
 
-    let mut all_points = points.to_vec();
-    let n = all_points.len();
-    all_points.push(st_a);
-    all_points.push(st_b);
-    all_points.push(st_c);
-
-    let mut triangles = vec![Triangle::new(n, n + 1, n + 2)];
-
-    // Insert each point
-    for i in 0..n {
-        let p = all_points[i];
-        let mut bad_triangles = Vec::new();
-
-        // Find all triangles whose circumcircle contains the new point
-        for (ti, t) in triangles.iter().enumerate() {
-            let (center, r_sq) = t.circumcircle(&all_points);
-            if center.dist_sq(&p) < r_sq + 1e-10 {
-                bad_triangles.push(ti);
+        // The boundary of the hole: edges whose other side is not also bad.
+        let edges: Vec<(usize, usize)> = bad
+            .iter()
+            .flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])])
+            .collect();
+        let inside: HashSet<(usize, usize)> = edges.iter().copied().collect();
+        for (u, v) in edges {
+            if inside.contains(&(v, u)) {
+                continue;
             }
-        }
-
-        // Find boundary of the polygonal hole
-        let mut polygon: Vec<(usize, usize)> = Vec::new();
-        for &ti in &bad_triangles {
-            let t = triangles[ti];
-            let edges = [(t.a, t.b), (t.b, t.c), (t.c, t.a)];
-            for edge in edges {
-                let mut shared = false;
-                'inner: for &tj in &bad_triangles {
-                    if tj == ti { continue; }
-                    let ot = triangles[tj];
-                    let oedges = [(ot.a, ot.b), (ot.b, ot.c), (ot.c, ot.a)];
-                    for oe in &oedges {
-                        if (edge.0 == oe.0 && edge.1 == oe.1) || (edge.0 == oe.1 && edge.1 == oe.0) {
-                            shared = true;
-                            break 'inner;
-                        }
-                    }
-                }
-                if !shared {
-                    polygon.push(edge);
-                }
-            }
-        }
-
-        // Remove bad triangles (in reverse order to maintain indices)
-        let mut bad_sorted = bad_triangles;
-        bad_sorted.sort_unstable();
-        for &ti in bad_sorted.iter().rev() {
-            triangles.remove(ti);
-        }
-
-        // Create new triangles from polygon edges to the new point
-        for edge in &polygon {
-            triangles.push(Triangle::new(edge.0, edge.1, i));
+            // Keep the ghost corner last.
+            triangles.push(if u == GHOST {
+                [v, i, GHOST]
+            } else if v == GHOST {
+                [i, u, GHOST]
+            } else {
+                [u, v, i]
+            });
         }
     }
-
-    // Remove triangles that share vertices with the super-triangle
-    triangles.retain(|t| {
-        t.a < n && t.b < n && t.c < n
-    });
 
     triangles
+        .into_iter()
+        .filter(|t| t[2] != GHOST)
+        .map(|[a, b, c]| Triangle::new(a, b, c))
+        .collect()
 }
 
-/// Compute the bounding box of a set of points.
-fn bounding_box(points: &[Point]) -> (f64, f64, f64, f64) {
-    let mut min_x = f64::MAX;
-    let mut max_x = f64::MIN;
-    let mut min_y = f64::MAX;
-    let mut max_y = f64::MIN;
-    for p in points {
-        min_x = min_x.min(p.x);
-        max_x = max_x.max(p.x);
-        min_y = min_y.min(p.y);
-        max_y = max_y.max(p.y);
+/// Whether inserting `p` removes this triangle. A repeated point removes none.
+fn is_broken_by(points: &[Point], &[a, b, c]: &[usize; 3], p: &Point) -> bool {
+    let (pa, pb) = (&points[a], &points[b]);
+    if c != GHOST {
+        return in_circle(pa, pb, &points[c], p) > 0.0;
     }
-    (min_x, max_x, min_y, max_y)
+    // The "circle" of a ghost is the half plane beyond its hull edge, plus the
+    // inside of the edge itself.
+    let side = orient(pa, pb, p);
+    side > 0.0
+        || (side == 0.0
+            && *p != *pa
+            && *p != *pb
+            && p.x >= pa.x.min(pb.x)
+            && p.x <= pa.x.max(pb.x)
+            && p.y >= pa.y.min(pb.y)
+            && p.y <= pa.y.max(pb.y))
 }
 
 #[cfg(test)]
@@ -189,9 +175,16 @@ mod tests {
         for t in &tris {
             let (center, r_sq) = t.circumcircle(&pts);
             for (i, p) in pts.iter().enumerate() {
-                if t.contains_vertex(i) { continue; }
+                if t.contains_vertex(i) {
+                    continue;
+                }
                 let d = center.dist_sq(p);
-                assert!(d >= r_sq - 1e-6, "Point {} inside circumcircle of triangle {:?}", i, t);
+                assert!(
+                    d >= r_sq - 1e-6,
+                    "Point {} inside circumcircle of triangle {:?}",
+                    i,
+                    t
+                );
             }
         }
     }

@@ -332,13 +332,21 @@ fn lesson_5_quad_edge() {
     // --- Inspect edge topology ---
     assert_eq!(qes.origin(e_ab), Some(a));
     assert_eq!(qes.dest(e_ab), Some(b));
-    println!("Edge a→b: origin={:?}, dest={:?}", qes.origin(e_ab), qes.dest(e_ab));
+    println!(
+        "Edge a→b: origin={:?}, dest={:?}",
+        qes.origin(e_ab),
+        qes.dest(e_ab)
+    );
 
     // Symmetric edge reverses direction
     let e_ba = e_ab.sym();
     assert_eq!(qes.origin(e_ba), Some(b));
     assert_eq!(qes.dest(e_ba), Some(a));
-    println!("Edge b→a (sym): origin={:?}, dest={:?}", qes.origin(e_ba), qes.dest(e_ba));
+    println!(
+        "Edge b→a (sym): origin={:?}, dest={:?}",
+        qes.origin(e_ba),
+        qes.dest(e_ba)
+    );
 
     // --- Edge rotations ---
     // Rotating twice gives the symmetric edge
@@ -420,7 +428,8 @@ fn lesson_6_end_to_end() {
     }
     println!(
         "  {}/{} sites have Voronoi edges",
-        sites_with_edges, pts.len()
+        sites_with_edges,
+        pts.len()
     );
 
     // --- Verify Delaunay invariant ---
@@ -443,7 +452,7 @@ fn lesson_6_end_to_end() {
     let mut min_quality = f64::MAX;
     for t in &tris {
         let a = t.area(&pts);
-        let (center, r_sq) = t.circumcircle(&pts);
+        let (_, r_sq) = t.circumcircle(&pts);
         // Quality metric: 4√3 · area / perimeter² (1.0 = equilateral)
         let quality = if r_sq > 1e-12 {
             4.0 * a / (r_sq * 3.0 * 1.7320508)

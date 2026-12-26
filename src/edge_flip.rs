@@ -8,7 +8,8 @@ use crate::triangle::{Point, Triangle};
 /// Convert an arbitrary triangulation to a Delaunay triangulation using edge flips.
 ///
 /// Takes a set of points and an initial triangulation (as triangles with vertex indices),
-/// and returns a Delaunay triangulation obtained by flipping illegal edges.
+/// and flips illegal edges in place until it is Delaunay. The input triangles
+/// must not overlap or have zero area. Flipped triangles are counter-clockwise.
 pub fn edge_flip_delaunay(points: &[Point], triangles: &mut [Triangle]) {
     let mut flipped = true;
     let max_iterations = triangles.len() * triangles.len() * 10;
@@ -27,18 +28,28 @@ pub fn edge_flip_delaunay(points: &[Point], triangles: &mut [Triangle]) {
 
                 // Find shared edge and the two non-shared vertices
                 let shared = find_shared_vertices(&triangles[i], &triangles[j]);
-                if shared.is_none() { continue; }
+                if shared.is_none() {
+                    continue;
+                }
                 let (a, b, c, d) = shared.unwrap();
 
                 // Check if edge a-b should be flipped to c-d
                 if should_flip(points, a, b, c, d) {
                     // Flip: replace triangles i and j
-                    triangles[i] = Triangle::new(c, d, a);
-                    triangles[j] = Triangle::new(c, d, b);
+                    triangles[i] = counter_clockwise(points, c, d, a);
+                    triangles[j] = counter_clockwise(points, c, d, b);
                     flipped = true;
                 }
             }
         }
+    }
+}
+
+fn counter_clockwise(points: &[Point], a: usize, b: usize, c: usize) -> Triangle {
+    if Triangle::new(a, b, c).signed_area(points) < 0.0 {
+        Triangle::new(b, a, c)
+    } else {
+        Triangle::new(a, b, c)
     }
 }
 
@@ -81,10 +92,7 @@ mod tests {
             Point::new(0.0, 1.0),
         ];
         // Two triangles forming a square, one diagonal
-        let tris = vec![
-            Triangle::new(0, 1, 2),
-            Triangle::new(0, 2, 3),
-        ];
+        let tris = vec![Triangle::new(0, 1, 2), Triangle::new(0, 2, 3)];
         (pts, tris)
     }
 
@@ -145,9 +153,13 @@ mod tests {
         for t in &tris {
             let (center, r_sq) = t.circumcircle(&pts);
             for (i, p) in pts.iter().enumerate() {
-                if t.contains_vertex(i) { continue; }
-                assert!(center.dist_sq(p) >= r_sq - 1e-4,
-                    "Delaunay property violated");
+                if t.contains_vertex(i) {
+                    continue;
+                }
+                assert!(
+                    center.dist_sq(p) >= r_sq - 1e-4,
+                    "Delaunay property violated"
+                );
             }
         }
     }
@@ -161,10 +173,7 @@ mod tests {
             Point::new(3.0, 0.0),
             Point::new(3.0, 1.0),
         ];
-        let mut tris = vec![
-            Triangle::new(0, 1, 2),
-            Triangle::new(3, 4, 1),
-        ];
+        let mut tris = vec![Triangle::new(0, 1, 2), Triangle::new(3, 4, 1)];
         let original = tris.clone();
         edge_flip_delaunay(&pts, &mut tris);
         // These don't share an edge, so nothing should change

@@ -18,20 +18,21 @@ The Delaunay property has a clean geometric characterization: a triangulation is
 This property enables two algorithmic approaches:
 
 1. **Incremental insertion (Bowyer-Watson):** Add points one at a time. For each new point, find all triangles whose circumcircle contains it (the "cavity"), delete them, and re-triangulate the resulting polygonal hole with the new point.
-2. **Edge flipping:** Start with any triangulation. Find edges that violate the Delaunay property (opposite angles sum > 180°) and flip them. Repeat until no more flips are needed. Guaranteed to terminate because each flip increases the minimum angle.
+2. **Edge flipping:** Start with any triangulation. Find edges that violate the Delaunay property (opposite angles sum > 180°) and flip them. Repeat until no more flips are needed. It terminates because each flip improves the sorted list of angles.
 
 ## How It Works
 
 ### Bowyer-Watson (`bowyer_watson`)
 
-1. Create a **super-triangle** large enough to contain all input points.
-2. For each point:
-   - Find all triangles whose circumcircle contains the point.
-   - Identify the boundary polygon of the cavity (edges shared with exactly one bad triangle).
-   - Delete bad triangles; create new triangles from each boundary edge to the new point.
-3. Remove all triangles that reference super-triangle vertices.
+1. Start with the first three points that are not on one line.
+2. Give each hull edge a **ghost triangle** whose third corner is at infinity.
+3. For each point:
+   - Find all triangles whose circumcircle contains the point. The "circle" of a ghost is the half plane beyond its edge.
+   - Identify the boundary polygon of the cavity (edges whose other side is not in the cavity).
+   - Delete those triangles; create new ones from each boundary edge to the new point.
+4. Drop the ghosts.
 
-The super-triangle trick ensures the point always lies inside some triangle's circumcircle, so the cavity is never empty.
+The ghosts mean there is no "super-triangle" to tune, and no hull triangle goes missing.
 
 ### Edge Flip (`edge_flip`)
 
@@ -64,11 +65,11 @@ Computed from the Delaunay triangulation dual:
 ## Usage
 
 ```rust
-use delaunay_triang::{Point, Triangle};
-use delaunay_triang::bowyer_watson::triangulate;
-use delaunay_triang::voronoi::VoronoiDiagram;
-use delaunay_triang::edge_flip::edge_flip_delaunay;
-use delaunay_triang::quad_edge::QuadEdgeSubdivision;
+use delaunay_triang_rs::{Point, Triangle};
+use delaunay_triang_rs::bowyer_watson::triangulate;
+use delaunay_triang_rs::voronoi::VoronoiDiagram;
+use delaunay_triang_rs::edge_flip::edge_flip_delaunay;
+use delaunay_triang_rs::quad_edge::QuadEdgeSubdivision;
 
 // --- Bowyer-Watson triangulation ---
 let points = vec![
@@ -116,7 +117,7 @@ assert_eq!(qes.dest(e), Some(b));
 | Module | Description |
 |---|---|
 | `triangle` | `Point` (2D f64) and `Triangle` (three vertex indices). Circumcircle, area, edge sharing. |
-| `bowyer_watson` | Incremental Delaunay triangulation via super-triangle approach |
+| `bowyer_watson` | Incremental Delaunay triangulation |
 | `edge_flip` | Convert any triangulation to Delaunay via iterative edge flipping |
 | `quad_edge` | Guibas-Stolfi quad-edge planar subdivision data structure |
 | `voronoi` | Voronoi diagram construction from Delaunay dual |
@@ -125,9 +126,9 @@ Re-exports: `Point` and `Triangle` from the crate root.
 
 ## Design Decisions
 
-- **Super-triangle (not bounding box).** The Bowyer-Watson implementation uses a large triangle (20× the bounding box dimension) rather than an infinite sentinel. This is simpler but requires post-processing to remove super-triangle vertices.
-- **Brute-force cavity search.** For each new point, all triangles are checked against the circumcircle. This is O(n) per insertion, yielding O(n²) total. A spatial index (e.g., a history DAG or point location structure) would reduce this to O(n log n), but adds significant complexity.
-- **`f64` everywhere.** No exact arithmetic. The circumcircle test uses a tolerance (`1e-10`) to handle near-degenerate cases. This means the Delaunay property is approximately satisfied for nearly-cocircular points.
+- **Ghost triangles (not a super-triangle).** A super-triangle with real coordinates loses thin triangles along the hull, however large it is made.
+- **Brute-force cavity search.** For each new point, all triangles are checked. This is O(n) per insertion, yielding O(n²) total. A spatial index (e.g., a history DAG or point location structure) would reduce this to O(n log n), but adds significant complexity.
+- **`f64` input, exact decisions.** Orientation and in-circle tests use Shewchuk's adaptive predicates, from the [`robust`](https://crates.io/crates/robust) crate. Circumcenters and areas are ordinary rounded `f64`.
 - **Vertex indices, not references.** Triangles store `usize` indices into the point array. This avoids lifetime issues and makes it easy to serialize, but requires the caller to maintain the point array alongside the triangles.
 - **Quad-edge as a standalone structure.** The quad-edge module doesn't implement Delaunay construction — it's a general-purpose planar subdivision data structure that could be used to implement incremental Delaunay, Voronoi, or other planar algorithms.
 
@@ -135,20 +136,21 @@ Re-exports: `Point` and `Triangle` from the crate root.
 
 | Algorithm | Time | Space |
 |---|---|---|
-| Bowyer-Watson | O(n²) worst case, O(n log n) typical with point location | O(n) |
-| Edge flip | O(n²) worst case | O(n) in-place |
+| Bowyer-Watson | O(n²) | O(n) |
+| Edge flip | O(n²) flips; each pass compares every pair of triangles | O(n) in-place |
 | Voronoi from Delaunay | O(t²) where t = triangles | O(t) |
 | Quad-edge operations | O(1) per `splice`, `make_edge` | O(e) where e = edges |
 
 ## Limitations
 
 - **No 3D.** All algorithms are strictly 2D.
-- **Numerical robustness.** Uses `f64` with epsilon comparisons. Nearly-cocircular or collinear points may produce incorrect triangulations. For production geometry software, use exact arithmetic (e.g., `rust-geo`'s robust predicates).
+- **Coordinate range.** The exact tests multiply four coordinate differences. Stay roughly between 1e-70 and 1e70, or they can overflow or underflow. NaN and infinite points are left out.
+- **Ties.** Where four or more points share a circle, one of the valid triangulations is returned.
 - **No constrained Delaunay.** Can't enforce required edges (e.g., polygon boundaries). The triangulation is always unconstrained.
 - **Quadratic Bowyer-Watson.** The brute-force cavity search makes this unsuitable for > 10,000 points without modification. For large point sets, add a point-location structure.
-- **Voronoi doesn't clip to bounding box.** Voronoi edges extend to circumcenters of boundary triangles, which may lie outside the convex hull. Clipping requires additional ray-boundary intersection logic.
+- **Voronoi doesn't clip to bounding box.** Voronoi edges extend to circumcenters of boundary triangles, which may lie outside the convex hull. The rays that leave the hull are not built.
 - **No parallelism.** All algorithms are single-threaded.
 
 ## Status
 
-Published to [crates.io](https://crates.io/crates/delaunay-triang-rs). Covers the fundamental Delaunay/Voronoi algorithms with clean module separation. Suitable for educational use, small-scale mesh generation, and geometry prototyping. For production computational geometry, consider `spade` (Rust) or `CGAL` (C++) for robust predicates and optimized algorithms.
+Published to [crates.io](https://crates.io/crates/delaunay-triang-rs). Covers the fundamental Delaunay/Voronoi algorithms with clean module separation. Suitable for educational use, small-scale mesh generation, and geometry prototyping. For production computational geometry, consider `spade` (Rust) or `CGAL` (C++) for optimized algorithms and more features.

@@ -9,10 +9,11 @@
 //! - **Edge Flip** — Convert any triangulation to Delaunay
 //! - **Quad-Edge** — Guibas-Stolfi data structure
 
-pub mod triangle;
 pub mod bowyer_watson;
-pub mod voronoi;
 pub mod edge_flip;
+mod predicates;
 pub mod quad_edge;
+pub mod triangle;
+pub mod voronoi;
 
 pub use triangle::{Point, Triangle};
